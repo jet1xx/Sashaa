@@ -2,47 +2,50 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Для Сашеньки</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      background: #07020a;
+      background: #000;
       overflow: hidden;
       height: 100vh;
+      width: 100vw;
       display: flex;
       justify-content: center;
       align-items: center;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: #ffd9ec;
     }
     canvas { display: block; }
     .caption {
       position: fixed;
-      bottom: 28px;
+      bottom: 24px;
       left: 50%;
       transform: translateX(-50%);
-      padding: 9px 18px;
+      padding: 8px 18px;
       border-radius: 999px;
-      background: rgba(255, 79, 163, 0.16);
-      border: 1px solid rgba(255, 148, 204, 0.45);
+      background: rgba(255, 50, 140, 0.14);
+      border: 1px solid rgba(255, 130, 195, 0.4);
       backdrop-filter: blur(8px);
+      color: #ffd6eb;
       font-size: 14px;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
       white-space: nowrap;
       pointer-events: none;
-      box-shadow: 0 0 24px rgba(255, 79, 163, 0.25);
+      box-shadow: 0 0 20px rgba(255, 45, 140, 0.3);
     }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
-  <div class="caption">Сашеньке 💗</div>
+  <div class="caption">Для Сашеньки 💗</div>
   <script>
     const canvas = document.getElementById('c');
     const ctx = canvas.getContext('2d');
 
-    let w, h;
+    let w, h, cols, rows, cellW, cellH;
+    const PHRASE = 'для тебя • Сашенька • ';
+
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = window.innerWidth;
@@ -52,117 +55,19 @@
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Плотная сетка символов под экран телефона/ПК
+      cellH = Math.max(10, Math.min(14, Math.floor(Math.min(w, h) / 48)));
+      cellW = cellH * 0.62;
+      cols = Math.ceil(w / cellW);
+      rows = Math.ceil(h / cellH);
     }
     window.addEventListener('resize', resize);
     resize();
 
-    const PHRASE = 'Сашенька • ';
-    const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-    const PETAL_COUNT = 26;
-
-    function rotY(p, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c };
-    }
-    function rotX(p, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c };
-    }
-
     let start = performance.now();
+
     function draw(now) {
       const t = (now - start) / 1000;
-      const bloom = 0.25 + 0.75 * (1 - Math.exp(-t * 0.55));
-      const yaw = t * 0.42;
-      const pitch = 0.62 + Math.sin(t * 0.35) * 0.08;
-
-      ctx.fillStyle = '#07020a';
-      ctx.fillRect(0, 0, w, h);
-
-      const cx = w / 2;
-      const cy = h / 2 + 12;
-      const scale = Math.min(w, h) * 0.32;
-      const pts = [];
-
-      for (let i = 0; i < PETAL_COUNT; i++) {
-        const frac = i / (PETAL_COUNT - 1); // 0 = центр, 1 = внешний ряд
-        const angle = i * GOLDEN_ANGLE + t * 0.12;
-        const petalLen = (0.34 + 0.72 * Math.pow(frac, 0.78)) * scale * bloom;
-        const petalWidth = (0.28 + 0.58 * frac) * scale * bloom;
-        const cupDepth = (0.22 + 0.55 * (1 - frac * 0.45)) * scale * bloom;
-        const openAngle = (0.25 + frac * 1.15) * bloom;
-
-        const uSteps = 7;
-        const vSteps = 6;
-        for (let ui = 0; ui < uSteps; ui++) {
-          const u = (ui / (uSteps - 1)) * 2 - 1; // -1..1 по ширине лепестка
-          const profile = Math.sqrt(Math.max(0, 1 - u * u));
-          for (let vi = 0; vi < vSteps; vi++) {
-            const v = vi / (vSteps - 1); // 0..1 от основания к краю
-
-            // Форма лепестка с выемкой сверху и чашеобразным изгибом
-            const notch = 1 - 0.16 * Math.exp(-Math.pow(u * 2.4, 2)) * Math.pow(v, 3);
-            const localX = u * petalWidth * (0.45 + 0.65 * Math.sin(v * Math.PI * 0.85)) * notch;
-            const localY = -v * petalLen * Math.cos(openAngle * 0.55);
-            const localZ =
-              v * petalLen * Math.sin(openAngle * 0.55) -
-              (1 - u * u) * v * cupDepth * 0.45;
-
-            // Поворот лепестка вокруг оси и размещение по спирали
-            let p = { x: localX, y: localY, z: localZ };
-            p = rotX(p, -openAngle * 0.5);
-            p = rotY(p, angle);
-            p.y += (1 - frac) * scale * 0.22 - frac * scale * 0.08;
-
-            // Общий поворот камеры
-            p = rotY(p, yaw);
-            p = rotX(p, pitch);
-
-            const fov = 560;
-            const zCam = p.z + fov;
-            if (zCam <= 40) continue;
-            const k = fov / zCam;
-
-            const charPos = (i * 5 + ui * 2 + vi) % PHRASE.length;
-            const ch = PHRASE[charPos];
-            const rim = Math.max(Math.abs(u), v);
-
-            pts.push({
-              x: cx + p.x * k,
-              y: cy + p.y * k,
-              z: p.z,
-              k,
-              frac,
-              rim,
-              ch
-            });
-          }
-        }
-      }
-
-      pts.sort((a, b) => b.z - a.z);
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      for (const p of pts) {
-        const size = Math.max(9, Math.min(18, 12.5 * p.k));
-        ctx.font = `700 ${size.toFixed(1)}px ui-monospace, monospace`;
-
-        const hue = 332 + p.frac * 14;
-        const sat = 96;
-        const light = Math.round(44 + p.rim * 34 + (1 - p.frac) * 10);
-        const alpha = Math.max(0.22, Math.min(1, 0.45 + 0.55 * p.k));
-
-        ctx.shadowColor = `hsla(${hue}, 100%, 62%, 0.75)`;
-        ctx.shadowBlur = p.rim > 0.75 ? 10 : 3;
-        ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light}%, ${alpha.toFixed(2)})`;
-        ctx.fillText(p.ch, p.x, p.y);
-      }
-
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
-  </script>
-</body>
-</html>
+      const bloom = 0.25 + 0.75 * (1 - Math.exp(-t * 0.6)); // Плавное раскрытие
+      const breath = 1 + Math.sin(t * 1.4) * 0.025; // Лёгкое
