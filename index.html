@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Для Сашеньки</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #060209;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #ffd9ec;
+    }
+    canvas { display: block; }
+    .caption {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(255, 79, 163, 0.16);
+      border: 1px solid rgba(255, 148, 204, 0.45);
+      backdrop-filter: blur(8px);
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 0 24px rgba(255, 79, 163, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="caption">Сашеньке 💗</div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let w, h;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const PHRASE = 'Сашенька • ';
+    const LAYERS = [
+      { petals: 5, radius: 1.0,  tilt: 0.35, height: 0.25 },
+      { petals: 7, radius: 0.78, tilt: 0.55, height: 0.45 },
+      { petals: 6, radius: 0.55, tilt: 0.75, height: 0.65 },
+      { petals: 5, radius: 0.32, tilt: 0.95, height: 0.85 },
+    ];
+
+    let t = 0;
+    function draw() {
+      ctx.fillStyle = 'rgba(6, 2, 9, 0.32)';
+      ctx.fillRect(0, 0, w, h);
+
+      t += 0.015;
+      const cx = w / 2;
+      const cy = h / 2 - 10;
+      const scale = Math.min(w, h) * 0.34;
+      const bloom = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(Math.min(t * 0.55, Math.PI)));
+
+      const points = [];
+      let charIdx = 0;
+
+      LAYERS.forEach((layer, li) => {
+        const k = layer.petals;
+        for (let u = 0; u < Math.PI * 2; u += 0.14) {
+          const petal = Math.pow(Math.abs(Math.cos(k * u / 2)), 0.7);
+          for (let r = 0.15; r <= 1.0; r += 0.14) {
+            const R = scale * layer.radius * r * (0.35 + 0.65 * petal) * bloom;
+            const ang = u + t * 0.25 + li * 0.4;
+            const x0 = R * Math.cos(ang);
+            const y0 = R * Math.sin(ang);
+            const z0 = (1 - r) * scale * 0.25 - Math.pow(r, 2) * scale * layer.height * (0.4 + 0.6 * bloom) * layer.tilt;
+
+            const pitch = 0.85;
+            const y = y0 * Math.cos(pitch) - z0 * Math.sin(pitch);
+            const z = y0 * Math.sin(pitch) + z0 * Math.cos(pitch);
+            const depth = 600 / (600 + z);
+
+            points.push({
+              x: cx + x0 * depth,
+              y: cy + y * depth,
+              z,
+              depth,
+              r,
+              li,
+              ch: PHRASE[charIdx++ % PHRASE.length]
+            });
+          }
+        }
+      });
+
+      points.sort((a, b) => b.z - a.z);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const p of points) {
+        const fontSize = Math.max(8, Math.round(13 * p.depth));
+        ctx.font = `bold ${fontSize}px ui-monospace, monospace`;
+        const alpha = Math.min(1, 0.28 + 0.72 * p.depth);
+        const hue = 330 + (p.li * 4);
+        const light = Math.round(58 + 28 * (1 - p.r) + 10 * (p.li / LAYERS.length));
+        ctx.fillStyle = `hsla(${hue}, 100%, ${light}%, ${alpha})`;
+        ctx.shadowColor = 'rgba(255, 79, 163, 0.85)';
+        ctx.shadowBlur = p.r > 0.7 ? 12 : 4;
+        ctx.fillText(p.ch, p.x, p.y);
+      }
+
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>
