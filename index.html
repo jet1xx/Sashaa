@@ -6,17 +6,18 @@
   <title>Для Сашеньки</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      background: #040108;
+    html, body {
+      background: #05010a;
       overflow: hidden;
-      height: 100vh;
-      width: 100vw;
-      display: flex;
-      justify-content: center;
-      align-items: center;
+      height: 100%;
+      width: 100%;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
-    canvas { display: block; }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
     .caption {
       position: fixed;
       bottom: 24px;
@@ -24,7 +25,7 @@
       transform: translateX(-50%);
       padding: 8px 18px;
       border-radius: 999px;
-      background: rgba(155, 70, 255, 0.16);
+      background: rgba(155, 70, 255, 0.18);
       border: 1px solid rgba(205, 145, 255, 0.45);
       backdrop-filter: blur(8px);
       color: #f3e2ff;
@@ -34,31 +35,47 @@
       pointer-events: none;
       box-shadow: 0 0 22px rgba(150, 60, 255, 0.35);
     }
+    #err {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      color: #ff9ec4;
+      font-size: 12px;
+      display: none;
+      z-index: 10;
+    }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
+  <div id="err"></div>
   <div class="caption">Для Сашеньки 💜</div>
   <script>
+    window.addEventListener('error', (e) => {
+      const el = document.getElementById('err');
+      el.style.display = 'block';
+      el.textContent = 'Ошибка: ' + (e.message || e);
+    });
+
     const canvas = document.getElementById('c');
     const ctx = canvas.getContext('2d');
 
-    let w, h, cols, rows, cellW, cellH;
-    const PHRASE = 'для тебя • Сашенька • ';
+    const PHRASE = 'для тебя•Сашенька•';
     const CORE_PHRASE = 'Сашенька*';
+
+    let w = 360, h = 640, cellW = 10, cellH = 14, cols = 36, rows = 45;
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = w + 'px';
-      canvas.style.height = h + 'px';
+      w = Math.max(200, window.innerWidth || 360);
+      h = Math.max(200, window.innerHeight || 640);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      cellH = Math.max(10, Math.min(14, Math.floor(Math.min(w, h) / 46)));
-      cellW = cellH * 0.62;
+      cellH = Math.max(11, Math.min(15, Math.floor(Math.min(w, h) / 36)));
+      cellW = Math.max(7, cellH * 0.62);
       cols = Math.ceil(w / cellW);
       rows = Math.ceil(h / cellH);
     }
@@ -69,11 +86,11 @@
 
     function draw(now) {
       const t = (now - start) / 1000;
-      const bloom = 0.25 + 0.75 * (1 - Math.exp(-t * 0.65));
+      const bloom = 0.35 + 0.65 * (1 - Math.exp(-t * 0.7));
       const breath = 1 + Math.sin(t * 1.6) * 0.03;
-      const rot = t * 0.22;
+      const rot = t * 0.25;
 
-      ctx.fillStyle = '#040108';
+      ctx.fillStyle = '#05010a';
       ctx.fillRect(0, 0, w, h);
 
       ctx.font = `bold ${cellH}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -81,34 +98,64 @@
       ctx.textBaseline = 'middle';
 
       const cx = w / 2;
-      const cy = h / 2 - 10;
-      const baseR = Math.min(w, h) * 0.34 * bloom * breath;
+      const cy = h / 2 - 16;
+      const baseR = Math.min(w, h) * 0.36 * bloom * breath;
+      const coreR = baseR * 0.22;
 
       for (let r = 0; r < rows; r++) {
         const y = r * cellH + cellH / 2;
         const dy = y - cy;
+        if (Math.abs(dy) > baseR * 1.45) continue;
 
         for (let c = 0; c < cols; c++) {
           const x = c * cellW + cellW / 2;
           const dx = x - cx;
-
           const dist = Math.hypot(dx, dy);
           if (dist > baseR * 1.45) continue;
 
           const angle = Math.atan2(dy, dx) + rot;
 
-          // 6 выраженных лепестков с лёгким смещением второго ряда для объёма
-          const petal1 = Math.pow(Math.abs(Math.cos(angle * 3)), 0.85);
-          const radius1 = baseR * (0.34 + 0.92 * petal1);
-
-          const petal2 = Math.pow(Math.abs(Math.cos(angle * 3 + Math.PI / 6)), 1.15);
-          const radius2 = baseR * (0.28 + 0.68 * petal2);
-
-          const coreR = baseR * 0.23;
-
-          // Сердцевина цветка (золотисто-сиреневый центр)
+          // Сердцевина
           if (dist <= coreR) {
-            const k = 1 - dist / coreR;
+            const k = 1 - dist / Math.max(1, coreR);
             const ch = CORE_PHRASE[(r + c) % CORE_PHRASE.length];
-            const light = Math.round(55 + k * 32);
-            ctx.fillStyle = `hsl(46, 100%,
+            ctx.fillStyle = `hsl(46, 100%, ${Math.round(58 + k * 30)}%)`;
+            ctx.fillText(ch, x, y);
+            continue;
+          }
+
+          // 6 лепестков цветка
+          const petal1 = Math.pow(Math.abs(Math.cos(angle * 3)), 0.8);
+          const radius1 = baseR * (0.32 + 0.95 * petal1);
+
+          const petal2 = Math.pow(Math.abs(Math.cos(angle * 3 + Math.PI / 6)), 1.1);
+          const radius2 = baseR * (0.28 + 0.72 * petal2);
+
+          if (dist > radius1 && dist > radius2) continue;
+
+          const vein = Math.abs(Math.sin(angle * 3));
+          const ch = PHRASE[(r * 2 + c) % PHRASE.length];
+
+          if (dist <= radius2) {
+            const tInner = 1 - (dist - coreR) / Math.max(1, radius2 - coreR);
+            const hue = 278 + vein * 14;
+            const light = Math.round(52 + tInner * 24 + (1 - vein) * 12);
+            ctx.fillStyle = `hsl(${hue}, 95%, ${light}%)`;
+          } else {
+            const edgeT = Math.max(0, Math.min(1, (radius1 - dist) / Math.max(1, baseR * 0.25)));
+            const hue = 262 + (1 - edgeT) * 24;
+            const light = Math.round(42 + edgeT * 24 + (1 - vein) * 14);
+            ctx.fillStyle = `hsl(${hue}, 92%, ${light}%)`;
+          }
+
+          ctx.fillText(ch, x, y);
+        }
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
