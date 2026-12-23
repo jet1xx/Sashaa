@@ -7,7 +7,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      background: #060209;
+      background: #07020a;
       overflow: hidden;
       height: 100vh;
       display: flex;
@@ -57,75 +57,112 @@
     resize();
 
     const PHRASE = 'Сашенька • ';
-    const LAYERS = [
-      { petals: 5, radius: 1.0,  tilt: 0.35, height: 0.25 },
-      { petals: 7, radius: 0.78, tilt: 0.55, height: 0.45 },
-      { petals: 6, radius: 0.55, tilt: 0.75, height: 0.65 },
-      { petals: 5, radius: 0.32, tilt: 0.95, height: 0.85 },
-    ];
+    const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+    const PETAL_COUNT = 26;
 
-    let t = 0;
-    function draw() {
-      ctx.fillStyle = 'rgba(6, 2, 9, 0.32)';
+    function rotY(p, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c };
+    }
+    function rotX(p, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c };
+    }
+
+    let start = performance.now();
+    function draw(now) {
+      const t = (now - start) / 1000;
+      const bloom = 0.25 + 0.75 * (1 - Math.exp(-t * 0.55));
+      const yaw = t * 0.42;
+      const pitch = 0.62 + Math.sin(t * 0.35) * 0.08;
+
+      ctx.fillStyle = '#07020a';
       ctx.fillRect(0, 0, w, h);
 
-      t += 0.015;
       const cx = w / 2;
-      const cy = h / 2 - 10;
-      const scale = Math.min(w, h) * 0.34;
-      const bloom = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(Math.min(t * 0.55, Math.PI)));
+      const cy = h / 2 + 12;
+      const scale = Math.min(w, h) * 0.32;
+      const pts = [];
 
-      const points = [];
-      let charIdx = 0;
+      for (let i = 0; i < PETAL_COUNT; i++) {
+        const frac = i / (PETAL_COUNT - 1); // 0 = центр, 1 = внешний ряд
+        const angle = i * GOLDEN_ANGLE + t * 0.12;
+        const petalLen = (0.34 + 0.72 * Math.pow(frac, 0.78)) * scale * bloom;
+        const petalWidth = (0.28 + 0.58 * frac) * scale * bloom;
+        const cupDepth = (0.22 + 0.55 * (1 - frac * 0.45)) * scale * bloom;
+        const openAngle = (0.25 + frac * 1.15) * bloom;
 
-      LAYERS.forEach((layer, li) => {
-        const k = layer.petals;
-        for (let u = 0; u < Math.PI * 2; u += 0.14) {
-          const petal = Math.pow(Math.abs(Math.cos(k * u / 2)), 0.7);
-          for (let r = 0.15; r <= 1.0; r += 0.14) {
-            const R = scale * layer.radius * r * (0.35 + 0.65 * petal) * bloom;
-            const ang = u + t * 0.25 + li * 0.4;
-            const x0 = R * Math.cos(ang);
-            const y0 = R * Math.sin(ang);
-            const z0 = (1 - r) * scale * 0.25 - Math.pow(r, 2) * scale * layer.height * (0.4 + 0.6 * bloom) * layer.tilt;
+        const uSteps = 7;
+        const vSteps = 6;
+        for (let ui = 0; ui < uSteps; ui++) {
+          const u = (ui / (uSteps - 1)) * 2 - 1; // -1..1 по ширине лепестка
+          const profile = Math.sqrt(Math.max(0, 1 - u * u));
+          for (let vi = 0; vi < vSteps; vi++) {
+            const v = vi / (vSteps - 1); // 0..1 от основания к краю
 
-            const pitch = 0.85;
-            const y = y0 * Math.cos(pitch) - z0 * Math.sin(pitch);
-            const z = y0 * Math.sin(pitch) + z0 * Math.cos(pitch);
-            const depth = 600 / (600 + z);
+            // Форма лепестка с выемкой сверху и чашеобразным изгибом
+            const notch = 1 - 0.16 * Math.exp(-Math.pow(u * 2.4, 2)) * Math.pow(v, 3);
+            const localX = u * petalWidth * (0.45 + 0.65 * Math.sin(v * Math.PI * 0.85)) * notch;
+            const localY = -v * petalLen * Math.cos(openAngle * 0.55);
+            const localZ =
+              v * petalLen * Math.sin(openAngle * 0.55) -
+              (1 - u * u) * v * cupDepth * 0.45;
 
-            points.push({
-              x: cx + x0 * depth,
-              y: cy + y * depth,
-              z,
-              depth,
-              r,
-              li,
-              ch: PHRASE[charIdx++ % PHRASE.length]
+            // Поворот лепестка вокруг оси и размещение по спирали
+            let p = { x: localX, y: localY, z: localZ };
+            p = rotX(p, -openAngle * 0.5);
+            p = rotY(p, angle);
+            p.y += (1 - frac) * scale * 0.22 - frac * scale * 0.08;
+
+            // Общий поворот камеры
+            p = rotY(p, yaw);
+            p = rotX(p, pitch);
+
+            const fov = 560;
+            const zCam = p.z + fov;
+            if (zCam <= 40) continue;
+            const k = fov / zCam;
+
+            const charPos = (i * 5 + ui * 2 + vi) % PHRASE.length;
+            const ch = PHRASE[charPos];
+            const rim = Math.max(Math.abs(u), v);
+
+            pts.push({
+              x: cx + p.x * k,
+              y: cy + p.y * k,
+              z: p.z,
+              k,
+              frac,
+              rim,
+              ch
             });
           }
         }
-      });
+      }
 
-      points.sort((a, b) => b.z - a.z);
+      pts.sort((a, b) => b.z - a.z);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const p of points) {
-        const fontSize = Math.max(8, Math.round(13 * p.depth));
-        ctx.font = `bold ${fontSize}px ui-monospace, monospace`;
-        const alpha = Math.min(1, 0.28 + 0.72 * p.depth);
-        const hue = 330 + (p.li * 4);
-        const light = Math.round(58 + 28 * (1 - p.r) + 10 * (p.li / LAYERS.length));
-        ctx.fillStyle = `hsla(${hue}, 100%, ${light}%, ${alpha})`;
-        ctx.shadowColor = 'rgba(255, 79, 163, 0.85)';
-        ctx.shadowBlur = p.r > 0.7 ? 12 : 4;
+
+      for (const p of pts) {
+        const size = Math.max(9, Math.min(18, 12.5 * p.k));
+        ctx.font = `700 ${size.toFixed(1)}px ui-monospace, monospace`;
+
+        const hue = 332 + p.frac * 14;
+        const sat = 96;
+        const light = Math.round(44 + p.rim * 34 + (1 - p.frac) * 10);
+        const alpha = Math.max(0.22, Math.min(1, 0.45 + 0.55 * p.k));
+
+        ctx.shadowColor = `hsla(${hue}, 100%, 62%, 0.75)`;
+        ctx.shadowBlur = p.rim > 0.75 ? 10 : 3;
+        ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light}%, ${alpha.toFixed(2)})`;
         ctx.fillText(p.ch, p.x, p.y);
       }
 
       requestAnimationFrame(draw);
     }
-    draw();
+    requestAnimationFrame(draw);
   </script>
 </body>
 </html>
